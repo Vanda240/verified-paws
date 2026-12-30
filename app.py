@@ -47,7 +47,9 @@ EXAMPLES = [
 def example_appeals(lib):
     """Turn the first few library photos into ready-made example appeals."""
     out = []
-    for item, (pet, rescuer, age, part) in zip(lib.items, EXAMPLES):
+    n = len(lib.items)
+    spread = sorted({(2 * k + 1) * n // 8 for k in range(4)}) if n else []   # four photos spread across the library
+    for item, (pet, rescuer, age, part) in zip([lib.items[i] for i in spread], EXAMPLES):
         is_cat = item["name"][:1].isupper()          # Oxford-IIIT file names: cats start with a capital
         details = dict(Type=2 if is_cat else 1, Age=age, Gender=1, MaturitySize=2, FurLength=1, Health=1,
                        Vaccinated=2, Dewormed=2, Sterilized=2, Breed1=307, Breed2=0, Quantity=1, Fee=0)
@@ -70,6 +72,7 @@ if "lib" not in st.session_state:
     lib.items = list(base.items)          # visitor gets a private copy to add to
     st.session_state.lib = lib
     st.session_state.appeals = [dict(e) for e in examples]    # example appeals + what this visitor publishes
+    st.session_state.sample_imgs = [e["img"] for e in examples] or [it["img"] for it in lib.items[:2]]
     st.session_state.checks = 0
     st.session_state.result = None
 lib = st.session_state.lib
@@ -191,9 +194,9 @@ with tab_new:
                  help=None if samples else "Put one photo in samples/ to enable"):
         run_check(Image.open(samples[0]), rescuer, pet, story, goal)
     if b2.button("Stolen: cropped + caption", disabled=not lib.items, key="s_crop"):
-        run_check(make_stolen(lib.items[0]["img"]), rescuer, pet, story, goal)
+        run_check(make_stolen(st.session_state.sample_imgs[0]), rescuer, pet, story, goal)
     if b3.button("Stolen: mirrored", disabled=not lib.items, key="s_flip"):
-        run_check(flip(lib.items[min(1, len(lib.items) - 1)]["img"]), rescuer, pet, story, goal)
+        run_check(flip(st.session_state.sample_imgs[-1 if len(st.session_state.sample_imgs) < 2 else 1]), rescuer, pet, story, goal)
 
     res = st.session_state.result
     if res:
