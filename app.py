@@ -8,7 +8,7 @@ import io
 import os
 
 import streamlit as st
-from PIL import Image, ImageDraw, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 import checker
 from checker import Library, flip
@@ -23,13 +23,18 @@ MAX_CHECKS = 15              # per visitor session: simple abuse limit (upload s
 st.set_page_config(page_title="Verified Paws", page_icon="🐾", layout="centered")
 
 
+def open_photo(source):
+    """Open a photo the right way up. Phone cameras store the rotation as a note inside the file."""
+    return ImageOps.exif_transpose(Image.open(source)).convert("RGB")
+
+
 # ---------- data that lives for the whole server ----------
 @st.cache_resource(show_spinner="Building the photo library (first start only)...")
 def base_library():
     lib = Library()
     for p in sorted(glob.glob(os.path.join(LIBRARY_DIR, "*")))[:300]:
         try:
-            lib.add(Image.open(p), os.path.basename(p), owner="existing appeal")
+            lib.add(open_photo(p), os.path.basename(p), owner="existing appeal")
         except (UnidentifiedImageError, OSError):
             pass
     return lib, example_appeals(lib)
@@ -183,7 +188,7 @@ with tab_new:
     up = st.file_uploader("Photo of the pet", type=["jpg", "jpeg", "png"])
     if up is not None and st.button("Check this photo", type="primary"):
         try:
-            run_check(Image.open(io.BytesIO(up.getvalue())), rescuer, pet, story, goal)
+            run_check(open_photo(io.BytesIO(up.getvalue())), rescuer, pet, story, goal)
         except (UnidentifiedImageError, OSError):
             st.session_state.result = {"error": "That file could not be read as a photo."}
 
@@ -192,7 +197,7 @@ with tab_new:
     samples = sorted(glob.glob(os.path.join(SAMPLES_DIR, "*")))
     if b1.button("Honest new photo", disabled=not samples, key="s_clean",
                  help=None if samples else "Put one photo in samples/ to enable"):
-        run_check(Image.open(samples[0]), rescuer, pet, story, goal)
+        run_check(open_photo(samples[0]), rescuer, pet, story, goal)
     if b2.button("Stolen: cropped + caption", disabled=not lib.items, key="s_crop"):
         run_check(make_stolen(st.session_state.sample_imgs[0]), rescuer, pet, story, goal)
     if b3.button("Stolen: mirrored", disabled=not lib.items, key="s_flip"):
