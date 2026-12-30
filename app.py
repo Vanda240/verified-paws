@@ -32,16 +32,44 @@ def base_library():
             lib.add(Image.open(p), os.path.basename(p), owner="existing appeal")
         except (UnidentifiedImageError, OSError):
             pass
-    return lib
+    return lib, example_appeals(lib)
+
+
+# Made-up rescuers and pets, so the Donate tab is not empty on a first visit.
+EXAMPLES = [
+    ("Mochi", "Seri Paws Shelter (example)", 4, 0.40),
+    ("Bintang", "Aunty Lim (example rescuer)", 24, 0.15),
+    ("Oyen", "Klang Strays Project (example)", 10, 0.70),
+    ("Lucky", "Farid (example rescuer)", 60, 0.0),
+]
+
+
+def example_appeals(lib):
+    """Turn the first few library photos into ready-made example appeals."""
+    out = []
+    for item, (pet, rescuer, age, part) in zip(lib.items, EXAMPLES):
+        is_cat = item["name"][:1].isupper()          # Oxford-IIIT file names: cats start with a capital
+        details = dict(Type=2 if is_cat else 1, Age=age, Gender=1, MaturitySize=2, FurLength=1, Health=1,
+                       Vaccinated=2, Dewormed=2, Sterilized=2, Breed1=307, Breed2=0, Quantity=1, Fee=0)
+        days = need.expected_days(details)
+        daily = need.DEFAULT_DAILY_COST
+        goal = int(round(days * daily / 10.0)) * 10 if days is not None else 150
+        item["owner"] = rescuer                      # the photo now belongs to this example rescuer
+        item["name"] = f"{pet} (appeal by {rescuer})"
+        out.append({"pet": pet, "rescuer": rescuer, "story": f"Food and care until {pet} finds a home.",
+                    "goal": goal, "raised": int(goal * part), "img": item["img"], "status": "verified",
+                    "example": True, "id": f"ex{len(out)}",
+                    "plan": {"days": days, "daily": daily, "quantity": 1, "in_line": days is not None}})
+    return out
 
 
 # ---------- data that lives for one visitor ----------
 if "lib" not in st.session_state:
-    base = base_library()
+    base, examples = base_library()
     lib = Library()
     lib.items = list(base.items)          # visitor gets a private copy to add to
     st.session_state.lib = lib
-    st.session_state.appeals = []         # published appeals
+    st.session_state.appeals = [dict(e) for e in examples]    # example appeals + what this visitor publishes
     st.session_state.checks = 0
     st.session_state.result = None
 lib = st.session_state.lib
@@ -76,10 +104,10 @@ def run_check(img, rescuer, pet, story, goal):
 
 
 def publish(res, status):
-    st.session_state.appeals.append({
+    st.session_state.appeals.insert(0, {
         "pet": res["pet"], "rescuer": res["rescuer"], "story": res["story"],
         "goal": res["goal"], "raised": 0, "img": res["img"], "status": status,
-        "plan": dict(st.session_state.plan)})
+        "plan": dict(st.session_state.plan), "id": f"new{len(st.session_state.appeals)}"})
     lib.add(res["img"], name=f'{res["pet"]} (appeal by {res["rescuer"]})', owner=res["rescuer"])
     st.session_state.result = None
 
@@ -218,6 +246,8 @@ with tab_give:
             left.image(ap["img"], width="stretch")
             badge = "✅ Original photo" if ap["status"] == "verified" else "🕒 Under review"
             right.markdown(f'**{ap["pet"]}** · {ap["rescuer"]} · {badge}')
+            if ap.get("example"):
+                right.caption("Example appeal for the demo. Not a real pet or rescuer.")
             right.write(ap["story"])
             right.progress(min(ap["raised"] / ap["goal"], 1.0),
                            text=f'RM {ap["raised"]} of RM {ap["goal"]}')
@@ -230,9 +260,9 @@ with tab_give:
                 right.caption(note)
             choices = {f"1 day of care · RM {unit}": unit, f"1 week · RM {unit * 7}": unit * 7,
                        f"1 month · RM {unit * 30}": unit * 30}
-            pick = right.radio("Give", list(choices), horizontal=True, key=f"amt{i}")
+            pick = right.radio("Give", list(choices), horizontal=True, key=f"amt_{ap['id']}")
             amount = choices[pick]
-            if right.button("Pay (simulated)", key=f"pay{i}"):
+            if right.button("Pay (simulated)", key=f"pay_{ap['id']}"):
                 ap["raised"] += amount
                 st.toast(f"Simulated payment of RM {amount} recorded. Nothing was charged.")
                 st.rerun()
